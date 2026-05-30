@@ -1,0 +1,408 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>📱 随身刷题宝 (全能强化版)</title>
+    <style>
+        :root {
+            --primary-color: #4a90e2;
+            --success-color: #2ecc71;
+            --error-color: #e74c3c;
+            --bg-color: #f5f7fa;
+            --warning-color: #e67e22;
+        }
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+            background-color: var(--bg-color);
+            margin: 0;
+            padding: 15px;
+            color: #333;
+        }
+        .container {
+            max-width: 500px;
+            margin: 0 auto;
+            background: white;
+            padding: 20px;
+            border-radius: 16px;
+            box-shadow: 0 4px 10px rgba(0,0,0,0.05);
+        }
+        h2 { text-align: center; color: var(--primary-color); margin-top: 0; }
+        .file-upload {
+            border: 2px dashed #ccc;
+            padding: 20px;
+            text-align: center;
+            border-radius: 10px;
+            cursor: pointer;
+            margin-bottom: 20px;
+        }
+        .btn {
+            background: var(--primary-color);
+            color: white;
+            border: none;
+            padding: 12px 24px;
+            border-radius: 8px;
+            font-size: 16px;
+            width: 100%;
+            margin-top: 10px;
+            cursor: pointer;
+        }
+        .btn:disabled { background: #ccc; cursor: not-allowed; }
+        .mode-select {
+            display: flex;
+            gap: 10px;
+            margin-bottom: 20px;
+        }
+        .mode-btn {
+            flex: 1;
+            padding: 8px;
+            border: 1px solid #ddd;
+            background: white;
+            border-radius: 6px;
+            font-size: 14px;
+            cursor: pointer;
+        }
+        .mode-btn.active {
+            background: var(--primary-color);
+            color: white;
+            border-color: var(--primary-color);
+        }
+        .quiz-box { display: none; }
+        .q-type-badge {
+            display: inline-block;
+            padding: 4px 8px;
+            font-size: 12px;
+            font-weight: bold;
+            border-radius: 4px;
+            margin-bottom: 8px;
+        }
+        .type-single { background: #e3f2fd; color: #0d47a1; }
+        .type-multiple { background: #f3e5f5; color: #4a148c; }
+        
+        .question { font-size: 18px; font-weight: bold; margin-bottom: 15px; line-height: 1.4; }
+        .option {
+            background: #f8f9fa;
+            border: 1px solid #e9ecef;
+            padding: 12px;
+            margin-bottom: 10px;
+            border-radius: 8px;
+            cursor: pointer;
+            transition: all 0.2s;
+            font-size: 16px;
+        }
+        .option.selected { background: #eef5fc; border-color: var(--primary-color); }
+        .option.correct { background: #d4edda; border-color: var(--success-color); color: #155724; font-weight: bold; }
+        .option.wrong { background: #f8d7da; border-color: var(--error-color); color: #721c24; }
+        
+        .progress { font-size: 13px; color: #666; text-align: right; margin-bottom: 10px; }
+        .result-actions { display: flex; gap: 10px; margin-top: 15px; }
+        .hidden { display: none; }
+        
+        /* 内容提示框样式 */
+        .content-tip-box {
+            background: #fff3cd;
+            border-left: 5px solid var(--warning-color);
+            color: #856404;
+            padding: 15px;
+            margin-top: 15px;
+            border-radius: 6px;
+            font-size: 14px;
+            line-height: 1.6;
+        }
+        .content-tip-box strong { color: #ba7a00; }
+        .content-item { margin-top: 5px; padding-left: 10px; border-left: 2px solid #ffeeba; }
+    </style>
+</head>
+<body>
+
+<div class="container">
+    <h2>📱 随身刷题宝</h2>
+    
+    <div id="upload-stage">
+        <div class="file-upload" onclick="document.getElementById('file-input').click()">
+            <p>点击选择你的题库文本文件 (.txt)</p>
+            <span style="font-size: 12px; color: #888;">格式：题目|选项A,选项B,选项C,选项D|正确答案</span>
+            <input type="file" id="file-input" accept=".txt" class="hidden" onchange="handleFile(this)">
+        </div>
+        <div style="font-size: 13px; color: #666; background: #eef5fc; padding: 10px; border-radius: 8px;">
+            <strong>💡 支持多选的文本规范示例：</strong><br>
+            中国的首都是哪里？|A.上海,B.北京,C.广州|B (单选)<br>
+            以下哪些属于四大发明？|A.造纸术,B.不粘锅,C.指南针,D.火药|ACD (多选)
+        </div>
+    </div>
+
+    <div id="quiz-stage" class="quiz-box">
+        <div class="mode-select">
+            <button class="mode-btn active" onclick="setMode('random', this)">🎲 随机抽题</button>
+            <button class="mode-btn" onclick="setMode('order', this)">📋 顺序刷题</button>
+            <button class="mode-btn" onclick="setMode('wrong', this)">❌ 错题本 (<span id="wrong-count">0</span>)</button>
+        </div>
+        
+        <div class="progress" id="progress-text">题目：0 / 0</div>
+        
+        <div id="question-type-badge"></div>
+        
+        <div class="question" id="question-text">题目加载中...</div>
+        <div id="options-container"></div>
+        
+        <div id="tip-container"></div>
+        
+        <div class="result-actions">
+            <button class="btn" id="submit-btn" onclick="submitAnswer()" style="background:#4a90e2; display:none;">提交答案</button>
+            <button class="btn" id="next-btn" onclick="nextQuestion()" style="background:#2ecc71;">下一题 ➔</button>
+        </div>
+    </div>
+</div>
+
+<script>
+    let allQuestions = [];
+    let currentPool = [];
+    let wrongPool = [];
+    let currentIndex = 0;
+    let currentMode = 'random'; 
+    let hasAnswered = false;
+    let selectedOptions = []; // 用于多选暂存
+
+    function handleFile(input) {
+        const file = input.files[0];
+        if (!file) return;
+
+        const reader = new FileReader();
+        reader.onload = function(e) {
+            const text = e.target.result;
+            parseQuestions(text);
+        };
+        reader.readAsText(file, 'UTF-8');
+    }
+
+    function parseQuestions(text) {
+        allQuestions = [];
+        wrongPool = [];
+        document.getElementById('wrong-count').innerText = 0;
+        const lines = text.split('\n');
+        
+        lines.forEach(line => {
+            line = line.trim();
+            if (!line || !line.includes('|')) return;
+            
+            const parts = line.split('|');
+            if (parts.length === 3) {
+                const question = parts[0].trim();
+                const options = parts[1].split(',').map(o => o.trim());
+                const answer = parts[2].trim().toUpperCase();
+                
+                // 核心改动 1：根据答案长度自动识别单选(Single)还是多选(Multiple)
+                const isMultiple = answer.replace(/[^A-G]/g, '').length > 1;
+                
+                allQuestions.push({ question, options, answer, isMultiple });
+            }
+        });
+
+        if (allQuestions.length === 0) {
+            alert("❌ 未能识别出有效题目，请检查文件格式！格式需为：题目|选项|答案");
+            return;
+        }
+
+        document.getElementById('upload-stage').style.display = 'none';
+        document.getElementById('quiz-stage').style.display = 'block';
+        
+        const firstBtn = document.querySelector('.mode-btn');
+        setMode('random', firstBtn);
+    }
+
+    function setMode(mode, btnElement) {
+        if (mode === 'wrong' && wrongPool.length === 0) {
+            alert("目前还没有错题哦，继续保持！");
+            return;
+        }
+
+        currentMode = mode;
+        document.querySelectorAll('.mode-btn').forEach(btn => btn.classList.remove('remove'));
+        document.querySelectorAll('.mode-btn').forEach(btn => btn.classList.remove('active'));
+        if (btnElement) btnElement.classList.add('active');
+        
+        if (mode === 'order') {
+            currentPool = [...allQuestions];
+            currentIndex = 0;
+        } else if (mode === 'random') {
+            currentPool = [...allQuestions];
+            shuffleArray(currentPool);
+            currentIndex = 0;
+        } else if (mode === 'wrong') {
+            currentPool = [...wrongPool];
+            currentIndex = 0;
+        }
+        
+        showQuestion();
+    }
+
+    function showQuestion() {
+        if (currentPool.length === 0) return;
+        hasAnswered = false;
+        selectedOptions = [];
+        
+        document.getElementById('tip-container').innerHTML = '';
+        document.getElementById('submit-btn').style.display = 'none';
+        document.getElementById('next-btn').style.display = 'block';
+        
+        const q = currentPool[currentIndex];
+        document.getElementById('progress-text').innerText = `进度：${currentIndex + 1} / ${currentPool.length}`;
+        document.getElementById('question-text').innerText = q.question;
+        
+        // 核心改动 2：显式渲染单选/多选标签
+        const badge = document.getElementById('question-type-badge');
+        if (q.isMultiple) {
+            badge.className = "q-type-badge type-multiple";
+            badge.innerText = "⚄ 多选题";
+            document.getElementById('submit-btn').style.display = 'block'; // 多选需要提交按钮
+        } else {
+            badge.className = "q-type-badge type-single";
+            badge.innerText = "⚁ 单选题";
+        }
+        
+        // 核心改动 3：克隆一份选项，并将其完全打乱顺序（乱序渲染）
+        let shuffledOptions = [...q.options];
+        shuffleArray(shuffledOptions);
+        
+        const container = document.getElementById('options-container');
+        container.innerHTML = '';
+        
+        shuffledOptions.forEach(opt => {
+            const div = document.createElement('div');
+            div.className = 'option';
+            div.innerText = opt;
+            // 保存它原始对应的索引字母（从文本提取，比如 "A.造纸术" 提取出 "A"）
+            const originalLetter = opt.trim().charAt(0).toUpperCase();
+            div.dataset.letter = originalLetter; 
+            
+            div.onclick = () => selectOption(div, q);
+            container.appendChild(div);
+        });
+    }
+
+    // 处理选项点击
+    function selectOption(element, question) {
+        if (hasAnswered) return;
+        
+        const letter = element.dataset.letter;
+        
+        if (question.isMultiple) {
+            // 多选逻辑
+            if (selectedOptions.includes(letter)) {
+                selectedOptions = selectedOptions.filter(l => l !== letter);
+                element.classList.remove('selected');
+            } else {
+                selectedOptions.push(letter);
+                element.classList.add('selected');
+            }
+        } else {
+            // 单选逻辑：直接触发校验
+            selectedOptions = [letter];
+            element.classList.add('selected');
+            submitAnswer();
+        }
+    }
+
+    // 提交并校验答案
+    function submitAnswer() {
+        if (hasAnswered) return;
+        const q = currentPool[currentIndex];
+        
+        if (q.isMultiple && selectedOptions.length === 0) {
+            alert("请至少选择一个选项后再提交！");
+            return;
+        }
+        
+        hasAnswered = true;
+        document.getElementById('submit-btn').style.display = 'none';
+
+        // 解析正确答案（支持多选如 "ACD" 或 "A,C,D"）
+        const correctLetters = q.answer.replace(/[^A-G]/g, '').split('');
+        
+        // 检查用户选的是否完全正确
+        const isCorrect = correctLetters.length === selectedOptions.length && 
+                          correctLetters.every(l => selectedOptions.includes(l));
+        
+        const optionElements = document.querySelectorAll('.option');
+        
+        // 视觉高亮渲染
+        optionElements.forEach(el => {
+            const elLetter = el.dataset.letter;
+            const shouldBeSelected = correctLetters.includes(elLetter);
+            const userSelected = selectedOptions.includes(elLetter);
+            
+            el.classList.remove('selected');
+            
+            if (shouldBeSelected) {
+                // 只要是正确选项，一律变绿
+                el.classList.add('correct');
+            } else if (userSelected && !shouldBeSelected) {
+                // 用户选了，但其实是错的，变红
+                el.classList.add('wrong');
+            }
+        });
+
+        if (!isCorrect) {
+            // 归入错题本
+            if (!wrongPool.includes(q)) {
+                wrongPool.push(q);
+                document.getElementById('wrong-count').innerText = wrongPool.length;
+            }
+            // 核心改动 4：生成纯文本内容关联提示，而不是返回字母
+            generateContentTip(q, correctLetters);
+        }
+    }
+
+    // 核心改动 4 的实现：提取正确选项背后的文本内容作为提示
+    function generateContentTip(question, correctLetters) {
+        // 找出所有正确选项对应的完整文本内容
+        let correctContents = [];
+        question.options.forEach(opt => {
+            const letter = opt.trim().charAt(0).toUpperCase();
+            if (correctLetters.includes(letter)) {
+                // 去掉前缀 "A." 或 "A、"，只保留核心文本内容
+                const cleanContent = opt.replace(/^[A-G][.、.\s]*/i, '').trim();
+                correctContents.push(cleanContent);
+            }
+        });
+
+        // 拼接成知识点记忆文本
+        let tipHtml = `<div class="content-tip-box">`;
+        tipHtml += `❌ <strong>答错了，快记下核心知识点：</strong><br>`;
+        tipHtml += `关于这道题，正确的理解应该包含以下核心内容：`;
+        
+        correctContents.forEach(content => {
+            tipHtml += `<div class="content-item">📌 <strong>${content}</strong></div>`;
+        });
+        
+        tipHtml += `<span style="font-size:12px; color:#997300; display:block; margin-top:10px;">💡 技巧：不要死记字母顺序，记住上面的文本内容，下次打乱也能一眼认出！</span>`;
+        tipHtml += `</div>`;
+
+        document.getElementById('tip-container').innerHTML = tipHtml;
+    }
+
+    function nextQuestion() {
+        if (!hasAnswered) {
+            if(!confirm("你还没有回答这道题，确定跳过吗？")) return;
+        }
+        
+        currentIndex++;
+        if (currentIndex >= currentPool.length) {
+            alert("🎉 太棒了，当前模式下的题目已经全部刷完！将重新开始。");
+            currentIndex = 0;
+            if (currentMode === 'random') shuffleArray(currentPool);
+        }
+        showQuestion();
+    }
+
+    // 洗牌算法
+    function shuffleArray(array) {
+        for (let i = array.length - 1; i > 0; i--) {
+            const j = Math.floor(Math.random() * (i + 1));
+            [array[i], array[j]] = [array[j], array[i]];
+        }
+    }
+</script>
+
+</body>
+</html>
